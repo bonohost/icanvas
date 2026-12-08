@@ -1514,17 +1514,7 @@ export default function ThreeViewport({
         floorMat.map = initialTex;
       }
 
-      // 1. Piso padrão (base floor slab) at y = 0
-      const baseFloorGeo = new THREE.PlaneGeometry(room.width, room.depth);
-      const baseFloor = new THREE.Mesh(baseFloorGeo, floorMat);
-      baseFloor.rotation.x = -Math.PI / 2;
-      baseFloor.position.y = 0;
-      baseFloor.receiveShadow = true;
-      baseFloor.userData = { isFloor: true, isBaseFloor: true, w: room.width, d: room.depth };
-      floorMeshRef.current = baseFloor;
-      floorGroupRef.current.add(baseFloor);
-
-      // 2. Deduplicar pisos customizados idênticos ou sobrepostos
+      // 1. Deduplicar pisos customizados idênticos ou sobrepostos
       const seenSignatures = new Set<string>();
       const uniqueFloors = room.customFloors!.filter((fl) => {
         if (!fl.points || fl.points.length < 3) return false;
@@ -1539,7 +1529,21 @@ export default function ThreeViewport({
         return true;
       });
 
-      // 3. Pisos gerados com ESPESSURA 3D real (12mm) evitando qualquer flickering ou z-fighting
+      // 2. Piso padrão (base floor slab) at y = 0: oculto por padrão quando há pisos customizados
+      if (uniqueFloors.length === 0 || room.showBaseFloor === true) {
+        const baseFloorGeo = new THREE.PlaneGeometry(room.width, room.depth);
+        const baseFloor = new THREE.Mesh(baseFloorGeo, floorMat);
+        baseFloor.rotation.x = -Math.PI / 2;
+        baseFloor.position.y = 0;
+        baseFloor.receiveShadow = true;
+        baseFloor.userData = { isFloor: true, isBaseFloor: true, w: room.width, d: room.depth };
+        floorMeshRef.current = baseFloor;
+        floorGroupRef.current.add(baseFloor);
+      } else {
+        floorMeshRef.current = null;
+      }
+
+      // 3. Pisos gerados com ESPESSURA 3D real (12mm) e texturas PBR individuais por piso
       const FLOOR_THICKNESS = 0.012; // 12 milímetros de espessura física do piso
       uniqueFloors.forEach((fl) => {
         const shape = new THREE.Shape();
@@ -1549,23 +1553,30 @@ export default function ThreeViewport({
         }
         shape.closePath();
 
-        let customMat: THREE.MeshStandardMaterial;
-        if (fl.color) {
-          customMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(fl.color),
-            roughness: room.floorRoughness ?? 0.55,
-            metalness: room.floorMetalness ?? 0.02,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits: -4,
-            side: THREE.DoubleSide,
+        const flColor = fl.color || room.floorColor || '#e2e8f0';
+        const flRoughness = fl.roughness ?? room.floorRoughness ?? 0.55;
+        const flMetalness = fl.metalness ?? room.floorMetalness ?? 0.02;
+        const flTileX = fl.tileX ?? room.floorTileX ?? 4;
+        const flTileY = fl.tileY ?? room.floorTileY ?? 4;
+
+        const customMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(flColor),
+          roughness: flRoughness,
+          metalness: flMetalness,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -4,
+          side: THREE.DoubleSide,
+        });
+
+        if (fl.textureUrl) {
+          const tex = getOrLoadTexture(fl.textureUrl, flTileX, flTileY, (loadedTex) => {
+            customMat.map = loadedTex;
+            customMat.needsUpdate = true;
           });
-        } else {
-          customMat = floorMat.clone();
-          customMat.polygonOffset = true;
-          customMat.polygonOffsetFactor = -1;
-          customMat.polygonOffsetUnits = -4;
-          customMat.side = THREE.DoubleSide;
+          if (tex) {
+            customMat.map = tex;
+          }
         }
 
         const extrudeSettings = {
@@ -1683,6 +1694,7 @@ export default function ThreeViewport({
     room.floorTileX,
     room.floorTileY,
     room.customFloors,
+    room.showBaseFloor,
     getOrLoadTexture,
   ]);
 

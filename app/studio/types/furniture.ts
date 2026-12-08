@@ -163,6 +163,7 @@ export interface RoomSettings {
   floorplan2d?: Floorplan2DData;
   customWalls?: CustomWall[];
   customFloors?: CustomFloor[];
+  showBaseFloor?: boolean;
   backgroundFloorPlan?: BackgroundFloorPlanConfig;
   spots?: RoomSpotPin[];
 }
@@ -194,6 +195,11 @@ export interface CustomFloor {
   name?: string;
   color?: string;
   material?: string;
+  textureUrl?: string;
+  roughness?: number;
+  metalness?: number;
+  tileX?: number;
+  tileY?: number;
 }
 
 export interface Floorplan2DCorner {

@@ -94,6 +94,7 @@ export default function PropertiesSidebar({
 }: PropertiesSidebarProps) {
   const [activeWallTab, setActiveWallTab] = useState<keyof RoomSettings['walls']>('back');
   const [sidebarTab, setSidebarTab] = useState<'item' | 'room'>('item');
+  const [selectedFloorTarget, setSelectedFloorTarget] = useState<string>('__base__');
 
   const updateWall = (key: keyof RoomSettings['walls'], updates: Partial<WallSettings>) => {
     onUpdateRoom({
@@ -832,97 +833,193 @@ export default function PropertiesSidebar({
 
         {/* Floor Settings PBR */}
         <div className="space-y-3 border-t border-white/10 pt-4">
-          <span className="text-xs font-semibold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-            <Palette className="size-3.5 text-primary" /> Piso &amp; Revestimento PBR
-          </span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
+              <Palette className="size-3.5 text-primary" /> Piso &amp; Revestimento PBR
+            </span>
+            {room.customFloors && room.customFloors.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onUpdateRoom({ ...room, showBaseFloor: !room.showBaseFloor })}
+                className="text-[10px] px-2 py-1 rounded-md border border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-on-surface-variant hover:text-white transition-colors"
+                title={room.showBaseFloor ? 'Ocultar o piso inicial retangular' : 'Exibir o piso inicial retangular'}
+              >
+                {room.showBaseFloor ? 'Remover Piso Inicial' : 'Exibir Piso Inicial'}
+              </button>
+            )}
+          </div>
 
-          {/* Floor Presets */}
-          <div className="space-y-2">
-            <label className="text-[10px] text-on-surface-variant block">Pisos &amp; Porcelanatos Fotorrealistas</label>
-            <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
-              {FLOOR_PBR_PRESETS.map((preset) => {
-                const isSelected =
-                  room.floorTextureUrl === preset.textureUrl &&
-                  (!preset.textureUrl || room.floorColor === preset.color);
+          {(() => {
+            const customFloors = room.customFloors || [];
+            const hasCustomFloors = customFloors.length > 0;
+            const activeFloorId =
+              hasCustomFloors &&
+              (selectedFloorTarget === '__base__'
+                ? room.showBaseFloor === true
+                : customFloors.some((f) => f.id === selectedFloorTarget))
+                ? selectedFloorTarget
+                : hasCustomFloors
+                  ? customFloors[0].id
+                  : '__base__';
 
-                return (
-                  <button
-                    key={preset.id}
-                    onClick={() => {
-                      onUpdateRoom({
-                        ...room,
-                        floorTextureUrl: preset.textureUrl,
-                        floorColor: preset.color,
-                        floorRoughness: preset.roughness,
-                        floorMetalness: preset.metalness,
-                        floorTileX: preset.tileX || 4,
-                        floorTileY: preset.tileY || 4,
-                      });
-                    }}
-                    className={`p-2 rounded-lg border text-left flex items-center gap-2 transition-all ${isSelected
-                        ? 'border-primary bg-primary/20 text-white shadow-sm'
-                        : 'border-white/10 bg-white/[0.02] text-on-surface-variant hover:border-white/30 hover:text-white'
-                      }`}
-                  >
-                    <div
-                      className="size-4 rounded border border-white/30 flex-shrink-0"
-                      style={{ backgroundColor: preset.color }}
+            const activeCustomFloor =
+              activeFloorId !== '__base__'
+                ? customFloors.find((f) => f.id === activeFloorId)
+                : undefined;
+
+            const currentTextureUrl = activeCustomFloor ? activeCustomFloor.textureUrl : room.floorTextureUrl;
+            const currentColor = (activeCustomFloor ? activeCustomFloor.color : room.floorColor) || '#e2e8f0';
+            const currentRoughness = activeCustomFloor
+              ? (activeCustomFloor.roughness ?? room.floorRoughness ?? 0.55)
+              : (room.floorRoughness ?? 0.55);
+            const currentTileX = activeCustomFloor
+              ? (activeCustomFloor.tileX ?? room.floorTileX ?? 4)
+              : (room.floorTileX || 4);
+
+            const updateActiveFloor = (updates: {
+              textureUrl?: string;
+              color?: string;
+              roughness?: number;
+              metalness?: number;
+              tileX?: number;
+              tileY?: number;
+            }) => {
+              if (activeCustomFloor) {
+                onUpdateRoom({
+                  ...room,
+                  customFloors: customFloors.map((f) =>
+                    f.id === activeCustomFloor.id ? { ...f, ...updates } : f
+                  ),
+                });
+              } else {
+                onUpdateRoom({
+                  ...room,
+                  ...(updates.textureUrl !== undefined ? { floorTextureUrl: updates.textureUrl } : {}),
+                  ...(updates.color !== undefined ? { floorColor: updates.color } : {}),
+                  ...(updates.roughness !== undefined ? { floorRoughness: updates.roughness } : {}),
+                  ...(updates.metalness !== undefined ? { floorMetalness: updates.metalness } : {}),
+                  ...(updates.tileX !== undefined ? { floorTileX: updates.tileX } : {}),
+                  ...(updates.tileY !== undefined ? { floorTileY: updates.tileY } : {}),
+                });
+              }
+            };
+
+            return (
+              <>
+                {hasCustomFloors && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] text-on-surface-variant block">
+                      Selecionar Piso para Editar
+                    </label>
+                    <select
+                      value={activeFloorId}
+                      onChange={(e) => setSelectedFloorTarget(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-surface-container-low px-2.5 py-2 text-xs text-white outline-none focus:border-primary"
+                    >
+                      {customFloors.map((fl, idx) => (
+                        <option key={fl.id} value={fl.id} className="bg-zinc-900 text-white">
+                          {fl.name || `Ambiente ${idx + 1}`}
+                          {fl.area ? ` (${fl.area.toFixed(1)} m²)` : ''}
+                        </option>
+                      ))}
+                      {room.showBaseFloor === true && (
+                        <option value="__base__" className="bg-zinc-900 text-white">
+                          Piso Inicial (Base)
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                )}
+
+                {/* Floor Presets */}
+                <div className="space-y-2">
+                  <label className="text-[10px] text-on-surface-variant block">Pisos &amp; Porcelanatos Fotorrealistas</label>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                    {FLOOR_PBR_PRESETS.map((preset) => {
+                      const isSelected =
+                        currentTextureUrl === preset.textureUrl &&
+                        (!preset.textureUrl || currentColor === preset.color);
+
+                      return (
+                        <button
+                          key={preset.id}
+                          onClick={() => {
+                            updateActiveFloor({
+                              textureUrl: preset.textureUrl,
+                              color: preset.color,
+                              roughness: preset.roughness,
+                              metalness: preset.metalness,
+                              tileX: preset.tileX || 4,
+                              tileY: preset.tileY || 4,
+                            });
+                          }}
+                          className={`p-2 rounded-lg border text-left flex items-center gap-2 transition-all ${isSelected
+                              ? 'border-primary bg-primary/20 text-white shadow-sm'
+                              : 'border-white/10 bg-white/[0.02] text-on-surface-variant hover:border-white/30 hover:text-white'
+                            }`}
+                        >
+                          <div
+                            className="size-4 rounded border border-white/30 flex-shrink-0"
+                            style={{ backgroundColor: preset.color }}
+                          />
+                          <span className="text-[10px] font-medium leading-tight truncate">{preset.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-on-surface-variant">Tonalidade do Piso</span>
+                    <input
+                      type="color"
+                      value={currentColor}
+                      onChange={(e) => updateActiveFloor({ color: e.target.value })}
+                      className="w-8 h-8 rounded-lg border border-white/20 bg-transparent cursor-pointer"
                     />
-                    <span className="text-[10px] font-medium leading-tight truncate">{preset.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                  </div>
 
-          <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-on-surface-variant">Tonalidade do Piso</span>
-              <input
-                type="color"
-                value={room.floorColor}
-                onChange={(e) => onUpdateRoom({ ...room, floorColor: e.target.value })}
-                className="w-8 h-8 rounded-lg border border-white/20 bg-transparent cursor-pointer"
-              />
-            </div>
+                  <div>
+                    <div className="flex justify-between items-center text-[10px] text-on-surface-variant mb-1">
+                      <span>Reflexo &amp; Polimento</span>
+                      <span className="font-mono text-primary">
+                        {Math.round((1 - currentRoughness) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.05"
+                      max="1.0"
+                      step="0.05"
+                      value={currentRoughness}
+                      onChange={(e) => updateActiveFloor({ roughness: parseFloat(e.target.value) })}
+                      className="w-full accent-primary bg-white/10 h-1.5 rounded-full appearance-none outline-none cursor-pointer"
+                    />
+                  </div>
 
-            <div>
-              <div className="flex justify-between items-center text-[10px] text-on-surface-variant mb-1">
-                <span>Reflexo &amp; Polimento</span>
-                <span className="font-mono text-primary">
-                  {Math.round((1 - (room.floorRoughness ?? 0.55)) * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0.05"
-                max="1.0"
-                step="0.05"
-                value={room.floorRoughness ?? 0.55}
-                onChange={(e) => onUpdateRoom({ ...room, floorRoughness: parseFloat(e.target.value) })}
-                className="w-full accent-primary bg-white/10 h-1.5 rounded-full appearance-none outline-none cursor-pointer"
-              />
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center text-[10px] text-on-surface-variant mb-1">
-                <span>Repetição do Piso (Tamanho da Placa)</span>
-                <span className="font-mono text-primary">{room.floorTileX || 4}x</span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="12"
-                step="1"
-                value={room.floorTileX || 4}
-                onChange={(e) => {
-                  const v = parseInt(e.target.value) || 1;
-                  onUpdateRoom({ ...room, floorTileX: v, floorTileY: v });
-                }}
-                className="w-full accent-primary bg-white/10 h-1.5 rounded-full appearance-none outline-none cursor-pointer"
-              />
-            </div>
-          </div>
+                  <div>
+                    <div className="flex justify-between items-center text-[10px] text-on-surface-variant mb-1">
+                      <span>Repetição do Piso (Tamanho da Placa)</span>
+                      <span className="font-mono text-primary">{currentTileX}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="1"
+                      max="12"
+                      step="1"
+                      value={currentTileX}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value) || 1;
+                        updateActiveFloor({ tileX: v, tileY: v });
+                      }}
+                      className="w-full accent-primary bg-white/10 h-1.5 rounded-full appearance-none outline-none cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </>
+            );
+          })()}
         </div>
 
         {/* Ambiente & Iluminação PBR */}

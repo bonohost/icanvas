@@ -2190,35 +2190,6 @@ export default function FloorPlannerModal({
     // 2. Build 3D Floors
     floorsGroup.visible = layersConfig.floors.visible;
     if (layersConfig.floors.visible) {
-      // 2.1 Base standard floor (piso padrão) at y = 0
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      corners.forEach((c) => {
-        if (c.x < minX) minX = c.x;
-        if (c.x > maxX) maxX = c.x;
-        if (c.y < minY) minY = c.y;
-        if (c.y > maxY) maxY = c.y;
-      });
-      const boundW = isFinite(minX) && maxX > minX ? (maxX - minX) : (currentRoom.width || 8);
-      const boundD = isFinite(minY) && maxY > minY ? (maxY - minY) : (currentRoom.depth || 6);
-      const baseW = Math.max(boundW, currentRoom.width || 8, 4) + 1.5;
-      const baseD = Math.max(boundD, currentRoom.depth || 6, 4) + 1.5;
-      let defaultBaseColorHex = 0x1e293b;
-      if (currentRoom.floorColor) {
-        defaultBaseColorHex = parseInt(currentRoom.floorColor.replace('#', '0x'), 16);
-      }
-      const baseFloorMaterial = new THREE.MeshStandardMaterial({
-        color: defaultBaseColorHex,
-        roughness: 0.6,
-        metalness: 0.05,
-        side: THREE.DoubleSide,
-      });
-      const baseFloorGeo = new THREE.PlaneGeometry(baseW, baseD);
-      const baseFloorMesh = new THREE.Mesh(baseFloorGeo, baseFloorMaterial);
-      baseFloorMesh.rotation.x = -Math.PI / 2;
-      baseFloorMesh.position.y = 0; // Nível 0 do piso padrão
-      baseFloorMesh.receiveShadow = true;
-      floorsGroup.add(baseFloorMesh);
-
       // 2.2 Pisos gerados de cada ambiente com espessura 3D real (12mm) e deduplicação
       const FLOOR_THICKNESS = 0.012; // 12mm de espessura física do piso
       const seenSignatures = new Set<string>();
@@ -2234,6 +2205,37 @@ export default function FloorPlannerModal({
         seenSignatures.add(sig);
         return true;
       });
+
+      // 2.1 Base standard floor (piso padrão) at y = 0: exibido apenas se não houver pisos customizados
+      if (uniqueRooms.length === 0 || currentRoom.showBaseFloor === true) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        corners.forEach((c) => {
+          if (c.x < minX) minX = c.x;
+          if (c.x > maxX) maxX = c.x;
+          if (c.y < minY) minY = c.y;
+          if (c.y > maxY) maxY = c.y;
+        });
+        const boundW = isFinite(minX) && maxX > minX ? (maxX - minX) : (currentRoom.width || 8);
+        const boundD = isFinite(minY) && maxY > minY ? (maxY - minY) : (currentRoom.depth || 6);
+        const baseW = Math.max(boundW, currentRoom.width || 8, 4) + 1.5;
+        const baseD = Math.max(boundD, currentRoom.depth || 6, 4) + 1.5;
+        let defaultBaseColorHex = 0x1e293b;
+        if (currentRoom.floorColor) {
+          defaultBaseColorHex = parseInt(currentRoom.floorColor.replace('#', '0x'), 16);
+        }
+        const baseFloorMaterial = new THREE.MeshStandardMaterial({
+          color: defaultBaseColorHex,
+          roughness: 0.6,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+        });
+        const baseFloorGeo = new THREE.PlaneGeometry(baseW, baseD);
+        const baseFloorMesh = new THREE.Mesh(baseFloorGeo, baseFloorMaterial);
+        baseFloorMesh.rotation.x = -Math.PI / 2;
+        baseFloorMesh.position.y = 0; // Nível 0 do piso padrão
+        baseFloorMesh.receiveShadow = true;
+        floorsGroup.add(baseFloorMesh);
+      }
 
       uniqueRooms.forEach((room) => {
         const shape = new THREE.Shape();
