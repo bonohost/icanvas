@@ -133,13 +133,30 @@ export function createLatteArtTextTexture(
 /**
  * Procedural authentic barista fluid-pour latte art generator.
  */
-export function createLatteArtTexture(type: PresetArtType): THREE.CanvasTexture {
+const PRESET_IMAGE_URLS: Partial<Record<PresetArtType, string>> = {
+  rosetta: '/textures/coffee/latte-rosetta.jpg',
+  flower: '/textures/coffee/latte-flower.jpg',
+  heart: '/textures/coffee/latte-heart.jpg',
+  swan: '/textures/coffee/latte-swan.jpg',
+};
+
+export function createLatteArtTexture(type: PresetArtType): THREE.Texture {
   if (type === 'text') {
     return createLatteArtTextTexture('Bom dia!', 'Te Amo ❤️');
   }
 
   if (typeof document === 'undefined') {
     return new THREE.CanvasTexture({} as HTMLCanvasElement);
+  }
+
+  const presetUrl = PRESET_IMAGE_URLS[type];
+  if (presetUrl) {
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load(presetUrl);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
   }
 
   const canvas = document.createElement('canvas');
