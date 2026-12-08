@@ -118,6 +118,14 @@ export default function StudioPage() {
   const [isAiRenderOpen, setIsAiRenderOpen] = useState<boolean>(false);
   const [isFloorPlannerOpen, setIsFloorPlannerOpen] = useState<boolean>(false);
   const [isPanoramaOpen, setIsPanoramaOpen] = useState<boolean>(false);
+  const [isSpotSelectOpen, setIsSpotSelectOpen] = useState<boolean>(false);
+  const [selectedPanoramaSpot, setSelectedPanoramaSpot] = useState<{
+    id?: string;
+    name?: string;
+    x: number;
+    z: number;
+    eyeHeight?: number;
+  } | null>(null);
   const [customPanoramaUrl, setCustomPanoramaUrl] = useState<string>('');
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [cartInitialUid, setCartInitialUid] = useState<number | null>(null);
@@ -125,7 +133,7 @@ export default function StudioPage() {
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const isInitialMount = useRef(true);
   const captureSnapshotRef = useRef<() => string>(() => '');
-  const capturePanoramaRef = useRef<((options: { eyeHeight?: number; width?: number; height?: number }) => string) | null>(null);
+  const capturePanoramaRef = useRef<((options: { eyeHeight?: number; width?: number; height?: number; x?: number; z?: number }) => string) | null>(null);
   const cameraControlRef = useRef<CameraController | null>(null);
 
   const [furniture, setFurniture] = useState<FurnitureInstance[]>(() =>
@@ -795,7 +803,14 @@ export default function StudioPage() {
 
           {/* 360 Panorama Tour Button */}
           <button
-            onClick={() => setIsPanoramaOpen(true)}
+            onClick={() => {
+              if (room.spots && room.spots.length > 0) {
+                setIsSpotSelectOpen(true);
+              } else {
+                setSelectedPanoramaSpot(null);
+                setIsPanoramaOpen(true);
+              }
+            }}
             className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white shadow-md shadow-blue-600/30 border border-cyan-400/40 transition-all active:scale-95 shrink-0 whitespace-nowrap animate-in fade-in"
             title="Gerar Panorama Equirretangular 360° (4K) e navegar imersivamente"
           >
@@ -1299,6 +1314,85 @@ export default function StudioPage() {
         projectName={projectName}
       />
 
+      {/* Spot Selection Modal for 360° Tour */}
+      {isSpotSelectOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setIsSpotSelectOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-900/95 p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Compass className="size-4 text-cyan-400" />
+                <h2 className="text-sm font-bold text-white">Selecionar Ponto do Tour 360°</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSpotSelectOpen(false)}
+                className="text-xs text-zinc-400 hover:text-white px-2 py-1 rounded-md hover:bg-white/10"
+              >
+                Fechar
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-400">
+              Escolha em qual Spot da planta 2D deseja posicionar a câmera 360°:
+            </p>
+
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {(room.spots || []).map((spot, idx) => (
+                <button
+                  key={spot.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPanoramaSpot({
+                      id: spot.id,
+                      name: spot.name,
+                      x: spot.x,
+                      z: spot.y,
+                      eyeHeight: spot.height,
+                    });
+                    setIsSpotSelectOpen(false);
+                    setIsPanoramaOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between p-3 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-cyan-500/15 hover:border-cyan-400/50 text-left transition-all"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-white">
+                      {spot.name || `Spot ${idx + 1}`}
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      {spot.roomName ? `${spot.roomName} • ` : ''}
+                      X: {spot.x.toFixed(2)}m, Z: {spot.y.toFixed(2)}m • Altura: {(spot.height ?? 1.55).toFixed(2)}m
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-cyan-300">Gerar 360° →</span>
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPanoramaSpot(null);
+                  setIsSpotSelectOpen(false);
+                  setIsPanoramaOpen(true);
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.06] text-left transition-all"
+              >
+                <div>
+                  <div className="text-xs font-semibold text-zinc-200">Centro da Cena (Padrão)</div>
+                  <div className="text-[11px] text-zinc-400">X: 0.00m, Z: 0.00m • Altura: 1.55m</div>
+                </div>
+                <span className="text-[11px] font-semibold text-zinc-300">Gerar 360° →</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 360 Panorama Tour Modal */}
       <PanoramaViewerModal
         isOpen={isPanoramaOpen}
@@ -1306,7 +1400,18 @@ export default function StudioPage() {
           setIsPanoramaOpen(false);
           setCustomPanoramaUrl('');
         }}
-        onCapturePanorama={(options) => capturePanoramaRef.current?.(options) || ''}
+        onCapturePanorama={(options) =>
+          capturePanoramaRef.current?.({
+            ...options,
+            ...(selectedPanoramaSpot
+              ? {
+                  x: selectedPanoramaSpot.x,
+                  z: selectedPanoramaSpot.z,
+                  eyeHeight: options.eyeHeight ?? selectedPanoramaSpot.eyeHeight,
+                }
+              : {}),
+          }) || ''
+        }
         projectName={projectName}
         roomHeight={room.height}
         room={room}

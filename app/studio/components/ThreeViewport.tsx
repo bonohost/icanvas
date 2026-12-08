@@ -40,7 +40,7 @@ interface ViewportProps {
   cameraSettings: CameraSettingsData;
   onCameraChange?: (settings: CameraSettingsData) => void;
   onRegisterCapture?: (captureFn: () => string) => void;
-  onRegisterPanoramaCapture?: (captureFn: (options: { eyeHeight?: number; width?: number; height?: number }) => string) => void;
+  onRegisterPanoramaCapture?: (captureFn: (options: { eyeHeight?: number; width?: number; height?: number; x?: number; z?: number }) => string) => void;
   onRegisterCameraControl?: (controller: CameraController) => void;
   gizmoEnabled?: boolean;
   gizmoMode?: 'translate' | 'rotate_y' | 'rotate_full';
@@ -613,7 +613,7 @@ export default function ThreeViewport({
   useEffect(() => {
     if (!onRegisterPanoramaCapture) return;
 
-    const capturePanorama = (options: { eyeHeight?: number; width?: number; height?: number } = {}) => {
+    const capturePanorama = (options: { eyeHeight?: number; width?: number; height?: number; x?: number; z?: number } = {}) => {
       const renderer = rendererRef.current;
       const scene = sceneRef.current;
       if (!renderer || !scene) return '';
@@ -662,7 +662,7 @@ export default function ThreeViewport({
       const dataUrl = captureEquirectangularPanorama(renderer, scene, {
         width,
         height,
-        position: new THREE.Vector3(0, eyeHeight, 0),
+        position: new THREE.Vector3(options.x ?? 0, eyeHeight, options.z ?? 0),
         cubeSize: Math.min(width / 2, 2048),
         format: 'image/jpeg',
         quality: 0.95,

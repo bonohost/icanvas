@@ -157,6 +157,26 @@ export function calculateAdjustedWallJunctions(
         encostada = a;
       }
 
+      // Diagonal (non-orthogonal) L-junction: extend both walls by miter offset so outer faces meet cleanly
+      if (Math.abs(dot) > 0.15) {
+        const miterFactor = Math.min(2.5, Math.sqrt((1 + dot) / Math.max(0.05, 1 - dot)));
+        const trimA = -(a.thickness / 2) * miterFactor;
+        const trimB = -(b.thickness / 2) * miterFactor;
+
+        if (a.isStart) {
+          wallsWithDir[a.wallIndex].startTrim = trimA;
+        } else {
+          wallsWithDir[a.wallIndex].endTrim = trimA;
+        }
+
+        if (b.isStart) {
+          wallsWithDir[b.wallIndex].startTrim = trimB;
+        } else {
+          wallsWithDir[b.wallIndex].endTrim = trimB;
+        }
+        return;
+      }
+
       // Passante wall extends by half of encostada thickness to cover outer corner
       // Encostada wall is shortened by half of passante thickness to sit flush
       const passanteTrim = -encostada.thickness / 2;
