@@ -2123,7 +2123,18 @@ export default function ThreeViewport({
     const mouse = new THREE.Vector2();
     let isDragging = false;
     let dragObject: THREE.Object3D | null = null;
-    let dragOpening: { id: string; wallSide: WallSide; wallGroup: THREE.Object3D; wallLength: number } | null = null;
+    let dragOpening: {
+      id: string;
+      wallSide: WallSide;
+      initialWallSide: WallSide;
+      initialPos: number;
+      pendingWallSide: WallSide;
+      pendingPos: number;
+      wallGroup: THREE.Object3D;
+      wallLength: number;
+      grabOffsetLocalX: number;
+      openingMesh: THREE.Object3D;
+    } | null = null;
 
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const intersection = new THREE.Vector3();
@@ -2136,6 +2147,52 @@ export default function ThreeViewport({
         p = p.parent;
       }
       return false;
+    };
+
+    const findWallGroupFromObject = (obj: THREE.Object3D | null): THREE.Object3D | null => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur && !cur.userData?.wallId && cur.parent && cur !== wallsGroupRef.current) {
+        cur = cur.parent;
+      }
+      return cur?.userData?.wallId ? cur : null;
+    };
+
+    const clampOpeningPosition = (rawPos: number, wallLength: number, openingWidth = 0.9): number => {
+      const margin = wallLength > 0.2
+        ? Math.min(0.45, Math.max(0.06, (openingWidth / 2 + 0.02) / wallLength))
+        : 0.08;
+      return Math.max(margin, Math.min(1 - margin, rawPos));
+    };
+
+    const intersectRayWithWallPlane = (
+      ray: THREE.Ray,
+      wallGroup: THREE.Object3D,
+      requireBounds: boolean
+    ) => {
+      const wallId = wallGroup.userData?.wallId as WallSide | undefined;
+      if (!wallId) return null;
+
+      wallGroup.updateMatrixWorld();
+      const invMatrix = wallGroup.matrixWorld.clone().invert();
+      const localOrigin = ray.origin.clone().applyMatrix4(invMatrix);
+      const localDir = ray.direction.clone().transformDirection(invMatrix);
+
+      if (Math.abs(localDir.z) < 1e-5) return null;
+      const t = -localOrigin.z / localDir.z;
+      if (t <= 0) return null;
+
+      const hitX = localOrigin.x + t * localDir.x;
+      const hitY = localOrigin.y + t * localDir.y;
+      const wallLength = (wallGroup.userData.w as number | undefined) || roomRef.current.width;
+      const wallHeight = (wallGroup.userData.h as number | undefined) || roomRef.current.height;
+
+      if (requireBounds) {
+        if (hitX < -wallLength / 2 || hitX > wallLength / 2 || hitY < 0 || hitY > wallHeight) {
+          return null;
+        }
+      }
+
+      return { t, hitX, hitY, wallGroup, wallLength, wallId };
     };
 
     const showOpeningGhost = (
@@ -2164,14 +2221,20 @@ export default function ThreeViewport({
       ghost.scale.set(w, h, wallThick + 0.04);
       ghost.visible = true;
 
-      if (wallHoverHelperRef.current) {
-        sceneRef.current.remove(wallHoverHelperRef.current);
-        wallHoverHelperRef.current.dispose();
-        wallHoverHelperRef.current = null;
+      const targetWallId = wallGroup.userData?.wallId;
+      if (wallHoverHelperRef.current && wallHoverHelperRef.current.userData?.wallId === targetWallId) {
+        wallHoverHelperRef.current.update();
+      } else {
+        if (wallHoverHelperRef.current) {
+          sceneRef.current.remove(wallHoverHelperRef.current);
+          wallHoverHelperRef.current.dispose();
+          wallHoverHelperRef.current = null;
+        }
+        const wallBox = new THREE.BoxHelper(wallGroup, '#06b6d4');
+        wallBox.userData.wallId = targetWallId;
+        sceneRef.current.add(wallBox);
+        wallHoverHelperRef.current = wallBox;
       }
-      const wallBox = new THREE.BoxHelper(wallGroup, '#06b6d4');
-      sceneRef.current.add(wallBox);
-      wallHoverHelperRef.current = wallBox;
     };
 
     const showFurnitureGhost = (
@@ -2240,18 +2303,29 @@ export default function ThreeViewport({
           const isOpeningLocked = !!currentOp?.locked;
 
           // Find wall parent
-          let wallGroup: any = top.parent;
-          while (wallGroup && !wallGroup.userData?.isWall && wallGroup.parent) {
-            wallGroup = wallGroup.parent;
-          }
+          const wallGroup = findWallGroupFromObject(top.parent);
 
           if (wallGroup && !isOpeningLocked) {
             onDragStartRef.current?.();
+            const wallLen = wallGroup.userData.w || roomRef.current.width;
+            const initialPos = currentOp?.position ?? 0.5;
+            const initialPlaneHit = intersectRayWithWallPlane(raycaster.ray, wallGroup, false);
+            const opWidth = currentOp?.width || 0.9;
+            const grabOffsetLocalX = initialPlaneHit
+              ? Math.max(-opWidth, Math.min(opWidth, top.position.x - initialPlaneHit.hitX))
+              : 0;
+
             dragOpening = {
               id: opId,
               wallSide: wallGroup.userData.wallId,
+              initialWallSide: wallGroup.userData.wallId,
+              initialPos,
+              pendingWallSide: wallGroup.userData.wallId,
+              pendingPos: initialPos,
               wallGroup,
-              wallLength: wallGroup.userData.w || roomRef.current.width,
+              wallLength: wallLen,
+              grabOffsetLocalX,
+              openingMesh: top,
             };
             isDragging = true;
             if (controlsRef.current) controlsRef.current.enabled = false;
@@ -2303,33 +2377,30 @@ export default function ThreeViewport({
           selectionHelperRef.current = boxHelper;
         }
       } else {
-        // 3. Check if user clicked on a Wall directly
+        // 3. Check if user clicked on a visible solid Wall directly (skipping transparent foreground walls)
         let hitAWall = false;
         if (wallsGroupRef.current) {
-          const wallIntersects = raycaster.intersectObjects(wallsGroupRef.current.children, true);
-          const wallHit = wallIntersects.find(
-            (h) => (h.object as THREE.Mesh).isMesh && h.face && !isOpeningSubmesh(h.object)
-          );
-          if (wallHit) {
-            let cur: any = wallHit.object;
-            while (cur && !cur.userData?.wallId && cur.parent && cur !== wallsGroupRef.current) {
-              cur = cur.parent;
-            }
-            if (cur?.userData?.wallId) {
-              hitAWall = true;
-              const clickedWallId = cur.userData.wallId;
-              const wallLength = cur.userData.w || roomRef.current.width;
-              const localHit = cur.worldToLocal(wallHit.point.clone());
-              const targetPos = Math.max(0.08, Math.min(0.92, localHit.x / wallLength + 0.5));
+          const wallHit = getFirstWallIntersection(raycaster);
+          const wallGroup = wallHit ? findWallGroupFromObject(wallHit.object) : null;
+          if (wallHit && wallGroup) {
+            hitAWall = true;
+            const clickedWallId = wallGroup.userData.wallId as WallSide;
+            const wallLength = wallGroup.userData.w || roomRef.current.width;
+            const localHit = wallGroup.worldToLocal(wallHit.point.clone());
+            const currentOp = selectedOpeningIdRef.current
+              ? (roomRef.current.openings || []).find((o) => o.id === selectedOpeningIdRef.current)
+              : undefined;
+            const targetPos = clampOpeningPosition(
+              localHit.x / wallLength + 0.5,
+              wallLength,
+              currentOp?.width || 0.9
+            );
 
-              if (selectedOpeningIdRef.current) {
-                const currentOp = (roomRef.current.openings || []).find((o) => o.id === selectedOpeningIdRef.current);
-                if (!currentOp?.locked) {
-                  onUpdateOpeningPositionRef.current?.(selectedOpeningIdRef.current, targetPos, clickedWallId);
-                }
-              }
-              onSelectWallRef.current?.(clickedWallId);
+            if (currentOp && !currentOp.locked) {
+              onDragStartRef.current?.();
+              onUpdateOpeningPositionRef.current?.(currentOp.id, targetPos, clickedWallId);
             }
+            onSelectWallRef.current?.(clickedWallId);
           }
         }
 
@@ -2362,42 +2433,74 @@ export default function ThreeViewport({
       const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(mouse, cameraRef.current);
 
-      // Dragging a door / window along its wall or across walls
+      // Dragging a door / window smoothly along solid wall planes (commits to React state on pointerup)
       if (dragOpening) {
+        const currentOp = (roomRef.current.openings || []).find((o) => o.id === dragOpening!.id);
+        const opWidth = currentOp?.width || 0.9;
+        const opHeight = currentOp?.height || 2.1;
+        const opSill = currentOp?.sillHeight || 0;
         let targetWallId = dragOpening.wallSide;
-        let targetPos = 0.5;
+        let targetWallGroup: THREE.Object3D = dragOpening.wallGroup;
+        let targetPos = dragOpening.pendingPos;
         let foundHit = false;
 
-        // 1. Raycast across all walls in the room
+        // 1. Intersect ray with unpierced bounded planes of all visible solid walls (zero cutout hole misses)
         if (wallsGroupRef.current) {
-          const wallIntersects = raycaster.intersectObjects(wallsGroupRef.current.children, true);
-          const hit = wallIntersects.find(
-            (h) => (h.object as THREE.Mesh).isMesh && h.face && !isOpeningSubmesh(h.object)
-          );
-          if (hit) {
-            let cur: any = hit.object;
-            while (cur && !cur.userData?.isWall && cur.parent) {
-              cur = cur.parent;
+          let bestHit: ReturnType<typeof intersectRayWithWallPlane> = null;
+          const isFourWallMode = !currentRoom.customWalls?.length;
+
+          for (const candidateWall of wallsGroupRef.current.children) {
+            if (!candidateWall.userData?.wallId) continue;
+            if (isFourWallMode && isWallTransparent(candidateWall)) continue;
+
+            const planeHit = intersectRayWithWallPlane(raycaster.ray, candidateWall, true);
+            if (planeHit && (!bestHit || planeHit.t < bestHit.t)) {
+              bestHit = planeHit;
             }
-            if (cur?.userData?.isWall) {
-              targetWallId = cur.userData.wallId;
-              const wallLength = cur.userData.w || currentRoom.width;
-              const localHit = cur.worldToLocal(hit.point.clone());
-              targetPos = Math.max(0.08, Math.min(0.92, localHit.x / wallLength + 0.5));
-              dragOpening.wallGroup = cur;
-              dragOpening.wallSide = targetWallId;
-              dragOpening.wallLength = wallLength;
+          }
+
+          if (bestHit) {
+            targetWallId = bestHit.wallId;
+            targetWallGroup = bestHit.wallGroup;
+            const offset = targetWallId === dragOpening.initialWallSide ? dragOpening.grabOffsetLocalX : 0;
+            targetPos = clampOpeningPosition((bestHit.hitX + offset) / bestHit.wallLength + 0.5, bestHit.wallLength, opWidth);
+            foundHit = true;
+          } else {
+            // 2. Keep sliding smoothly along current wall plane if cursor goes slightly above/below wall height
+            const currentPlaneHit = intersectRayWithWallPlane(raycaster.ray, dragOpening.wallGroup, false);
+            if (
+              currentPlaneHit &&
+              Math.abs(currentPlaneHit.hitX) <= currentPlaneHit.wallLength / 2 + 0.6
+            ) {
+              targetWallId = currentPlaneHit.wallId;
+              targetWallGroup = currentPlaneHit.wallGroup;
+              const offset = targetWallId === dragOpening.initialWallSide ? dragOpening.grabOffsetLocalX : 0;
+              targetPos = clampOpeningPosition(
+                (currentPlaneHit.hitX + offset) / currentPlaneHit.wallLength + 0.5,
+                currentPlaneHit.wallLength,
+                opWidth
+              );
               foundHit = true;
             }
           }
         }
 
         if (!foundHit) {
-          // 2. Fallback: Raycast to floor plane and find closest wall segment
+          // 3. Fallback: Raycast to floor plane and find closest visible wall segment
           plane.set(new THREE.Vector3(0, 1, 0), 0);
           if (raycaster.ray.intersectPlane(plane, intersection)) {
-            const wallSegments = getRoomWallSegments(currentRoom);
-            const closest = findClosestWallSegment(intersection.x, intersection.z, wallSegments);
+            const allSegments = getRoomWallSegments(currentRoom);
+            const candidateSegments = !currentRoom.customWalls?.length
+              ? allSegments.filter((seg) => {
+                  const wallObj = wallsGroupRef.current.children.find((c) => c.userData?.wallId === seg.id);
+                  return !wallObj || !isWallTransparent(wallObj);
+                })
+              : allSegments;
+            const closest = findClosestWallSegment(
+              intersection.x,
+              intersection.z,
+              candidateSegments.length > 0 ? candidateSegments : allSegments
+            );
             if (closest) {
               targetWallId = closest.segment.id as WallSide;
               const seg = closest.segment;
@@ -2406,12 +2509,11 @@ export default function ThreeViewport({
               const segLen = Math.hypot(sx, sz);
               if (segLen > 0.01) {
                 const u = ((intersection.x - seg.start.x) * sx + (intersection.z - seg.start.z) * sz) / (segLen * segLen);
-                targetPos = Math.max(0.08, Math.min(0.92, u));
-                dragOpening.wallSide = targetWallId;
                 const matchedWallObj = wallsGroupRef.current.children.find((c) => c.userData?.wallId === targetWallId);
+                const wallLength = matchedWallObj?.userData?.w || segLen;
+                targetPos = clampOpeningPosition(u, wallLength, opWidth);
                 if (matchedWallObj) {
-                  dragOpening.wallGroup = matchedWallObj;
-                  dragOpening.wallLength = matchedWallObj.userData?.w || segLen;
+                  targetWallGroup = matchedWallObj;
                 }
                 foundHit = true;
               }
@@ -2419,18 +2521,22 @@ export default function ThreeViewport({
           }
         }
 
-        if (foundHit) {
-          onUpdateOpeningPositionRef.current?.(dragOpening.id, targetPos, targetWallId);
-          if (dragOpening.wallGroup) {
-            const currentOp = (roomRef.current.openings || []).find((o) => o.id === dragOpening!.id);
-            showOpeningGhost(
-              dragOpening.wallGroup,
-              targetPos,
-              currentOp?.width || 0.9,
-              currentOp?.height || 2.1,
-              currentOp?.sillHeight || 0
-            );
+        if (foundHit && targetWallGroup) {
+          const wallLength = (targetWallGroup.userData?.w as number | undefined) || dragOpening.wallLength;
+          dragOpening.wallGroup = targetWallGroup;
+          dragOpening.wallSide = targetWallId;
+          dragOpening.wallLength = wallLength;
+          dragOpening.pendingWallSide = targetWallId;
+          dragOpening.pendingPos = targetPos;
+
+          // Move the 3D opening mesh directly in Three.js for 60fps responsiveness
+          if (dragOpening.openingMesh.parent !== targetWallGroup) {
+            targetWallGroup.add(dragOpening.openingMesh);
           }
+          dragOpening.openingMesh.position.set((targetPos - 0.5) * wallLength, opSill, 0);
+          dragOpening.openingMesh.updateWorldMatrix(true, true);
+
+          showOpeningGhost(targetWallGroup, targetPos, opWidth, opHeight, opSill);
         }
         if (selectionHelperRef.current) selectionHelperRef.current.update();
         return;
@@ -2746,6 +2852,18 @@ export default function ThreeViewport({
 
     const handlePointerUp = () => {
       hideOpeningGhost();
+      if (isDragging && dragOpening) {
+        const moved =
+          dragOpening.pendingWallSide !== dragOpening.initialWallSide ||
+          Math.abs(dragOpening.pendingPos - dragOpening.initialPos) > 0.0001;
+        if (moved) {
+          onUpdateOpeningPositionRef.current?.(
+            dragOpening.id,
+            dragOpening.pendingPos,
+            dragOpening.pendingWallSide
+          );
+        }
+      }
       if (isDragging && dragObject) {
         const fixedY = dragObject.userData.spec?.by ?? (dragObject.userData.behavior === 'wall' ? dragObject.position.y : 0);
         onUpdatePositionRef.current?.(

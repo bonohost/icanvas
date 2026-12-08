@@ -588,11 +588,9 @@ export default function StudioPage() {
     setSelectedOpeningId(null);
   }, []);
 
-  const handleSelectWall = useCallback((wallId: string) => {
-    if (selectedOpeningId) {
-      handleUpdateOpening(selectedOpeningId, { wallSide: wallId as WallSide, position: 0.5 });
-    }
-  }, [selectedOpeningId, handleUpdateOpening]);
+  const handleSelectWall = useCallback(() => {
+    // Wall click positioning for unlocked openings is already handled accurately by ThreeViewport.
+  }, []);
 
   // Global Keyboard Shortcuts (Ctrl+Z = Undo, Ctrl+Y = Redo, Ctrl+S = Save, Ctrl+D = Duplicate, Del = Delete, Esc = Deselect)
   useEffect(() => {
