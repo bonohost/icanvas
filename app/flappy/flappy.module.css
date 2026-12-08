@@ -1,0 +1,211 @@
+@font-face {
+  font-family: 'Pixel';
+  src: url('/flappy/fonts/Pixel.ttf') format('truetype');
+  font-display: swap;
+}
+
+.conteudo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100dvh;
+  width: 100%;
+  background-color: #0d262d;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+
+.mkt {
+  position: absolute;
+  z-index: -1;
+}
+
+.gameArea {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background-color: deepskyblue;
+  overflow: hidden;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  caret-color: transparent;
+  outline: none;
+}
+
+.gameArea * {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  caret-color: transparent;
+}
+
+.passaro {
+  position: absolute;
+  width: 40px;
+  height: auto;
+  left: calc(50% - 30px);
+  bottom: 50%;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+}
+
+.parDeBarreiras {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.barreira {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.borda {
+  height: 30px;
+  width: 130px;
+  background: linear-gradient(
+    90deg,
+    rgba(99, 147, 1, 1) 0%,
+    rgba(165, 232, 46, 1) 50%,
+    rgba(99, 147, 1, 1) 100%
+  );
+  border: 2px solid rgb(60, 60, 60);
+}
+
+.corpo {
+  height: 150px;
+  width: 110px;
+  background: linear-gradient(
+    90deg,
+    rgba(99, 147, 1, 1) 0%,
+    rgba(165, 232, 46, 1) 50%,
+    rgba(99, 147, 1, 1) 100%
+  );
+  border-left: 2px solid rgb(60, 60, 60);
+  border-right: 2px solid rgb(60, 60, 60);
+}
+
+.progresso {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-family: 'Pixel', monospace;
+  font-size: 70px;
+  line-height: 1;
+  z-index: 10;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.modalOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: rgba(13, 38, 45, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+.modalCard {
+  width: 100%;
+  max-width: 420px;
+  background-color: #0d262d;
+  border: 3px solid #a5e82e;
+  border-radius: 16px;
+  padding: 28px 24px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.modalHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.modalTitle {
+  margin: 0;
+  font-family: 'Pixel', monospace;
+  font-size: 36px;
+  line-height: 1.1;
+  color: #a5e82e;
+}
+
+.modalDescription {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #dce2f7;
+}
+
+.controlsList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 22px;
+  text-align: left;
+}
+
+.controlItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(165, 232, 46, 0.25);
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.controlBadge {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: #163b45;
+  border: 1px solid #a5e82e;
+  color: #a5e82e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.startButton {
+  width: 100%;
+  padding: 14px 20px;
+  border-radius: 10px;
+  border: 2px solid rgb(60, 60, 60);
+  background: linear-gradient(
+    90deg,
+    rgba(99, 147, 1, 1) 0%,
+    rgba(165, 232, 46, 1) 50%,
+    rgba(99, 147, 1, 1) 100%
+  );
+  color: #0d262d;
+  font-family: 'Pixel', monospace;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.startButton:hover {
+  filter: brightness(1.06);
+}
+
+.startButton:active {
+  transform: scale(0.98);
+}
