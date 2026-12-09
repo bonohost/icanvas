@@ -63,6 +63,8 @@ import {
   Tag,
   Compass,
   PenTool,
+  ChevronDown,
+  Layers,
   Crosshair,
 } from 'lucide-react';
 
@@ -118,6 +120,9 @@ export default function StudioPage() {
   const [isAiRenderOpen, setIsAiRenderOpen] = useState<boolean>(false);
   const [isFloorPlannerOpen, setIsFloorPlannerOpen] = useState<boolean>(false);
   const [isPanoramaOpen, setIsPanoramaOpen] = useState<boolean>(false);
+  const [isProjectMenuOpen, setIsProjectMenuOpen] = useState<boolean>(false);
+  const [isLayersMenuOpen, setIsLayersMenuOpen] = useState<boolean>(false);
+  const [activeRightPanel, setActiveRightPanel] = useState<'catalog' | 'properties'>('catalog');
   const [isSpotSelectOpen, setIsSpotSelectOpen] = useState<boolean>(false);
   const [selectedPanoramaSpot, setSelectedPanoramaSpot] = useState<{
     id?: string;
@@ -583,12 +588,18 @@ export default function StudioPage() {
 
   const handleSelectFurniture = useCallback((uid: number | null) => {
     setSelectedUid(uid);
-    if (uid) setSelectedOpeningId(null);
+    if (uid) {
+      setSelectedOpeningId(null);
+      setActiveRightPanel('properties');
+    }
   }, []);
 
   const handleSelectOpening = useCallback((id: string | null) => {
     setSelectedOpeningId(id);
-    if (id) setSelectedUid(null);
+    if (id) {
+      setSelectedUid(null);
+      setActiveRightPanel('properties');
+    }
   }, []);
 
   const handleDeselectAll = useCallback(() => {
@@ -757,120 +768,144 @@ export default function StudioPage() {
         </div>
       )}
 
-      {/* Studio Header Toolbar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-surface-glass px-4 lg:px-6 backdrop-blur-xl z-20 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => setIsManagerOpen(true)}
-            className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-primary hover:bg-primary/90 text-white transition-all shadow-md active:scale-95 shrink-0 whitespace-nowrap"
-            title="Gerenciar e abrir projetos salvos"
-          >
-            <FolderOpen className="size-3.5" /> Projetos
-          </button>
+      {/* Studio Header Toolbar (Enxugada estilo Google Stitch) */}
+      <header className="flex h-13 shrink-0 items-center justify-between border-b border-white/10 bg-[#131b2e]/95 px-4 lg:px-6 backdrop-blur-xl z-30">
+        {/* Left: Brand + Projeto Dropdown + Modo de Visualização Select */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="hidden sm:flex items-center gap-2 pr-3 border-r border-white/10">
+            <span className="text-sm font-bold tracking-tight text-white">Studio 3D</span>
+          </div>
 
-          <button
-            onClick={() => setIsTemplatesOpen(true)}
-            className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition-all shadow-md active:scale-95 shrink-0 whitespace-nowrap"
-            title="Carregar salas, cozinhas e quartos decorados prontos"
-          >
-            <Sparkles className="size-3.5 text-amber-400" />
-            <span>Ambientes Prontos</span>
-          </button>
+          {/* Dropdown Menu: Projeto */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsProjectMenuOpen((prev) => !prev);
+                setIsLayersMenuOpen(false);
+              }}
+              className="h-8 px-3 rounded-md flex items-center gap-1.5 text-xs font-medium bg-[#222a3d] hover:bg-[#2d3449] text-[#dae2fd] border border-[#424754] hover:border-[#adc6ff] transition-colors"
+            >
+              <FolderOpen className="size-3.5 text-[#adc6ff]" />
+              <span>Projeto</span>
+              {!isSaved && <span className="size-1.5 rounded-full bg-amber-400" title="Alterações não salvas" />}
+              <ChevronDown className="size-3.5 text-[#c2c6d6]" />
+            </button>
 
-          {/* 2D to 3D Floor Planner Button */}
-          <button
-            onClick={() => setIsFloorPlannerOpen(true)}
-            className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition-all shadow-md active:scale-95 shrink-0 whitespace-nowrap animate-in fade-in"
-            title="Desenhar planta baixa 2D personalizada e gerar ambiente 3D sob medida"
-          >
-            <PenTool className="size-3.5 text-blue-400" />
-            <span>Planta 2D / 3D</span>
-          </button>
+            {isProjectMenuOpen && (
+              <div
+                className="absolute left-0 top-full mt-1.5 w-60 z-50 rounded-lg bg-[#222a3d] border border-[#424754] p-1.5 shadow-2xl space-y-0.5"
+                onMouseLeave={() => setIsProjectMenuOpen(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    setIsManagerOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-[#dae2fd] hover:bg-[#2d3449] text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderOpen className="size-3.5 text-[#adc6ff]" />
+                    Meus projetos
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    setIsTemplatesOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-[#dae2fd] hover:bg-[#2d3449] text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="size-3.5 text-amber-400" />
+                    Ambientes prontos
+                  </span>
+                </button>
+                <div className="my-1 border-t border-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    handleSaveCurrent();
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-[#dae2fd] hover:bg-[#2d3449] text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Save className="size-3.5 text-emerald-400" />
+                    {isSaved ? 'Projeto salvo' : 'Salvar projeto'}
+                  </span>
+                  <span className="text-[10px] font-mono text-[#c2c6d6]">Ctrl+S</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    exportProjectAsJson(currentProjectObject);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-[#dae2fd] hover:bg-[#2d3449] text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Download className="size-3.5 text-[#c2c6d6]" />
+                    Exportar JSON
+                  </span>
+                </button>
+                <div className="my-1 border-t border-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsProjectMenuOpen(false);
+                    handleClearAll();
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-[#ffb4ab] hover:bg-red-500/15 text-left"
+                >
+                  <span className="flex items-center gap-2">
+                    <Trash2 className="size-3.5" />
+                    Limpar ambiente
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
 
-          <button
-            onClick={() => setIsAiRenderOpen(true)}
-            className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-600/30 border border-purple-400/40 transition-all active:scale-95 shrink-0 whitespace-nowrap animate-in fade-in"
-            title="Gerar Render Fotorrealista com IA em 1 clique"
-          >
-            <Sparkles className="size-3.5 text-purple-200 animate-pulse" />
-            <span className="bg-gradient-to-r from-white via-purple-100 to-purple-200 bg-clip-text text-transparent">
-              Render IA
-            </span>
-            <span className="px-1 py-0.5 rounded text-[8px] font-black bg-white/20 text-white tracking-widest uppercase">
-              HDR
-            </span>
-          </button>
-
-          {/* 360 Panorama Tour Button */}
-          <button
-            onClick={() => {
-              if (room.spots && room.spots.length > 0) {
-                setIsSpotSelectOpen(true);
-              } else {
-                setSelectedPanoramaSpot(null);
-                setIsPanoramaOpen(true);
+          {/* Select: Modo de Visualização */}
+          <select
+            aria-label="Modo de visualização"
+            value="3d"
+            onChange={(e) => {
+              const mode = e.target.value;
+              if (mode === '2d') setIsFloorPlannerOpen(true);
+              else if (mode === 'render') setIsAiRenderOpen(true);
+              else if (mode === 'tour') {
+                if (room.spots && room.spots.length > 0) {
+                  setIsSpotSelectOpen(true);
+                } else {
+                  setSelectedPanoramaSpot(null);
+                  setIsPanoramaOpen(true);
+                }
               }
             }}
-            className="h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white shadow-md shadow-blue-600/30 border border-cyan-400/40 transition-all active:scale-95 shrink-0 whitespace-nowrap animate-in fade-in"
-            title="Gerar Panorama Equirretangular 360° (4K) e navegar imersivamente"
+            className="h-8 rounded-md bg-[#222a3d] text-[#dae2fd] border border-[#424754] hover:border-[#adc6ff] px-2.5 text-xs font-medium outline-none cursor-pointer"
           >
-            <Compass className="size-3.5 text-cyan-200 animate-spin-slow" />
-            <span className="bg-gradient-to-r from-white via-cyan-100 to-blue-200 bg-clip-text text-transparent">
-              Tour 360°
-            </span>
-            <span className="px-1 py-0.5 rounded text-[8px] font-black bg-cyan-400/25 text-cyan-200 tracking-widest uppercase border border-cyan-300/30">
-              4K
-            </span>
-          </button>
+            <option value="3d" className="bg-[#131b2e]">Planta 3D Interativa</option>
+            <option value="2d" className="bg-[#131b2e]">Planta 2D / 3D Técnica</option>
+            <option value="render" className="bg-[#131b2e]">Render IA (HDR)</option>
+            <option value="tour" className="bg-[#131b2e]">Tour 360° (4K)</option>
+          </select>
+        </div>
 
-          {/* Shoppable Scene Cart Button */}
-          <button
-            onClick={() => {
-              setCartInitialUid(selectedUid);
-              setIsCartOpen(true);
-            }}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-2 text-xs font-bold transition-all shadow-md active:scale-95 border shrink-0 whitespace-nowrap ${cartCount > 0
-              ? 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/40 shadow-emerald-950/40'
-              : 'bg-white/5 hover:bg-white/10 text-white/60 border-white/10'
-              }`}
-            title="Abrir Carrinho do Ambiente / Lista de Compras"
-          >
-            <div className="relative">
-              <ShoppingCart className="size-3.5 text-emerald-400" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center">
-                  {cartCount}
-                </span>
-              )}
-            </div>
-            <span>
-              {cartCount > 0
-                ? `Carrinho (${cartCount}) • ${cartTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
-                : 'Carrinho da Cena'}
-            </span>
-          </button>
-
-          <button
-            onClick={handleSaveCurrent}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-all border shrink-0 whitespace-nowrap ${isSaved
-              ? 'bg-white/5 border-white/10 text-white/80 hover:bg-white/10'
-              : 'bg-green-500/20 border-green-500/40 text-green-300 hover:bg-green-500/30'
-              }`}
-            title="Salvar Projeto (Ctrl+S)"
-          >
-            <Save className="size-3.5" />
-            <span>{isSaved ? 'Salvo' : 'Salvar'}</span>
-          </button>
-
-          {/* Undo & Redo History Controls */}
-          <div className="flex items-center gap-0.5 bg-white/5 p-0.5 rounded-lg border border-white/10 h-8.5 shrink-0">
+        {/* Center: Undo/Redo + Camadas Multiselect */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1">
             <button
               onClick={handleUndo}
               disabled={pastStates.length === 0}
-              className={`h-7 px-2 rounded-md text-xs font-medium flex items-center justify-center transition-all ${pastStates.length > 0
-                ? 'text-white/80 hover:text-white hover:bg-white/10 active:scale-95'
-                : 'text-white/20 cursor-not-allowed'
-                }`}
+              className={`h-8 w-8 rounded-md flex items-center justify-center border border-[#424754] transition-colors ${
+                pastStates.length > 0
+                  ? 'bg-[#222a3d] text-[#dae2fd] hover:bg-[#2d3449]'
+                  : 'bg-[#171f33] text-white/25 cursor-not-allowed'
+              }`}
               title={`Desfazer (Ctrl+Z)${pastStates.length > 0 ? ` (${pastStates.length})` : ''}`}
             >
               <Undo2 className="size-3.5" />
@@ -878,140 +913,131 @@ export default function StudioPage() {
             <button
               onClick={handleRedo}
               disabled={futureStates.length === 0}
-              className={`h-7 px-2 rounded-md text-xs font-medium flex items-center justify-center transition-all ${futureStates.length > 0
-                ? 'text-white/80 hover:text-white hover:bg-white/10 active:scale-95'
-                : 'text-white/20 cursor-not-allowed'
-                }`}
-              title={`Refazer (Ctrl+Y / Ctrl+Shift+Z)${futureStates.length > 0 ? ` (${futureStates.length})` : ''}`}
+              className={`h-8 w-8 rounded-md flex items-center justify-center border border-[#424754] transition-colors ${
+                futureStates.length > 0
+                  ? 'bg-[#222a3d] text-[#dae2fd] hover:bg-[#2d3449]'
+                  : 'bg-[#171f33] text-white/25 cursor-not-allowed'
+              }`}
+              title={`Refazer (Ctrl+Y)${futureStates.length > 0 ? ` (${futureStates.length})` : ''}`}
             >
               <Redo2 className="size-3.5" />
             </button>
           </div>
+
+          {/* Multiselect: Camadas */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIsLayersMenuOpen((prev) => !prev);
+                setIsProjectMenuOpen(false);
+              }}
+              className="h-8 px-3 rounded-md flex items-center gap-2 text-xs font-medium bg-[#222a3d] hover:bg-[#2d3449] text-[#dae2fd] border border-[#424754] hover:border-[#adc6ff] transition-colors"
+            >
+              <Layers className="size-3.5 text-[#adc6ff]" />
+              <span>Camadas</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-[#adc6ff]/20 text-[#adc6ff] font-mono text-[10px]">
+                {[showGrid, snapOn, autoTransparency, showProductPins].filter(Boolean).length}
+              </span>
+              <ChevronDown className="size-3.5 text-[#c2c6d6]" />
+            </button>
+
+            {isLayersMenuOpen && (
+              <div
+                className="absolute right-0 top-full mt-1.5 w-60 z-50 rounded-lg bg-[#222a3d] border border-[#424754] p-2 shadow-2xl space-y-1"
+                onMouseLeave={() => setIsLayersMenuOpen(false)}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#c2c6d6] px-2 pb-1">
+                  Exibir no ambiente 3D
+                </p>
+                <label className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-[#2d3449] cursor-pointer text-xs text-[#dae2fd]">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={showGrid}
+                      onChange={() => setShowGrid((p) => !p)}
+                      className="rounded border-[#424754] accent-[#4d8eff]"
+                    />
+                    Grid de piso
+                  </span>
+                  <Grid3x3 className="size-3.5 text-[#c2c6d6]" />
+                </label>
+                <label className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-[#2d3449] cursor-pointer text-xs text-[#dae2fd]">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={snapOn}
+                      onChange={() => setSnapOn((p) => !p)}
+                      className="rounded border-[#424754] accent-[#4d8eff]"
+                    />
+                    Snap magnético
+                  </span>
+                  <Magnet className="size-3.5 text-[#c2c6d6]" />
+                </label>
+                <label className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-[#2d3449] cursor-pointer text-xs text-[#dae2fd]">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={autoTransparency}
+                      onChange={() => setAutoTransparency((p) => !p)}
+                      className="rounded border-[#424754] accent-[#4d8eff]"
+                    />
+                    Transparência de paredes
+                  </span>
+                  {autoTransparency ? <Eye className="size-3.5 text-[#c2c6d6]" /> : <EyeOff className="size-3.5 text-[#c2c6d6]" />}
+                </label>
+                <label className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-[#2d3449] cursor-pointer text-xs text-[#dae2fd]">
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={showProductPins}
+                      onChange={() => setShowProductPins((p) => !p)}
+                      className="rounded border-[#424754] accent-[#4d8eff]"
+                    />
+                    Tags de carrinho ({cartCount})
+                  </span>
+                  <Tag className="size-3.5 text-[#c2c6d6]" />
+                </label>
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Viewport & Scene Utilities */}
-        <div className="flex items-center gap-2 shrink-0 ml-4">
-          {/* Menu & Sidebar Toggles */}
-          <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg border border-white/10 h-8.5 shrink-0">
-            <button
-              onClick={() => setShowLeftSidebar((prev) => !prev)}
-              className={`h-7 px-2 rounded-md text-xs font-medium flex items-center justify-center transition-all ${showLeftSidebar && !isZenMode
-                ? 'bg-primary/20 text-primary border border-primary/30 shadow-sm'
-                : 'text-on-surface-variant hover:text-white hover:bg-white/5 border border-transparent'
-                }`}
-              title={showLeftSidebar ? 'Ocultar Catálogo ( [ )' : 'Mostrar Catálogo ( [ )'}
-            >
-              <PanelLeft className="size-3.5" />
-            </button>
-
-            <button
-              onClick={() => setIsZenMode((prev) => !prev)}
-              className={`h-7 px-2 rounded-md text-xs font-medium flex items-center gap-1 transition-all ${isZenMode
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                : 'text-on-surface-variant hover:text-white hover:bg-white/5 border border-transparent'
-                }`}
-              title="Modo Foco / Ocultar Menus (Tab)"
-            >
-              {isZenMode ? <Minimize2 className="size-3.5 text-amber-400" /> : <Maximize2 className="size-3.5" />}
-              <span className="text-[11px] hidden xl:inline">{isZenMode ? 'Foco ON' : 'Modo Foco'}</span>
-            </button>
-
-            <button
-              onClick={() => setShowRightSidebar((prev) => !prev)}
-              className={`h-7 px-2 rounded-md text-xs font-medium flex items-center justify-center transition-all ${showRightSidebar && !isZenMode
-                ? 'bg-primary/20 text-primary border border-primary/30 shadow-sm'
-                : 'text-on-surface-variant hover:text-white hover:bg-white/5 border border-transparent'
-                }`}
-              title={showRightSidebar ? 'Ocultar Propriedades ( ] )' : 'Mostrar Propriedades ( ] )'}
-            >
-              <PanelRight className="size-3.5" />
-            </button>
-          </div>
-
-          <div className="w-px h-5 bg-white/10 mx-1 hidden sm:block" />
-
+        {/* Right: Modo Foco + Carrinho CTA */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => exportProjectAsJson(currentProjectObject)}
-            className="h-8.5 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium bg-white/5 hover:bg-white/10 text-white/80 border border-white/10 transition-all shrink-0 whitespace-nowrap hidden md:flex"
-            title="Exportar arquivo JSON para download"
+            onClick={() => setIsZenMode((prev) => !prev)}
+            className={`h-8 px-3 rounded-md flex items-center gap-1.5 text-xs font-medium border transition-colors ${
+              isZenMode
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : 'bg-[#222a3d] text-[#dae2fd] border-[#424754] hover:border-[#adc6ff]'
+            }`}
+            title="Modo Foco / Ocultar Menus (Tab)"
           >
-            <Download className="size-3.5" /> Exportar JSON
+            {isZenMode ? <Minimize2 className="size-3.5 text-amber-400" /> : <Maximize2 className="size-3.5" />}
+            <span className="hidden lg:inline">{isZenMode ? 'Foco ON' : 'Modo Foco'}</span>
           </button>
 
           <button
-            onClick={() => setShowGrid(!showGrid)}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${showGrid
-              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/40 shadow-sm shadow-blue-500/10'
-              : 'bg-white/5 text-neutral-400 hover:text-white border border-white/5'
-              }`}
+            onClick={() => {
+              setCartInitialUid(selectedUid);
+              setIsCartOpen(true);
+            }}
+            className="h-8 px-3 rounded-md flex items-center gap-1.5 text-xs font-semibold bg-[#059669] hover:bg-[#059669]/90 text-white transition-opacity shrink-0 whitespace-nowrap"
+            title="Abrir Carrinho do Ambiente / Lista de Compras"
           >
-            <Grid3x3 className={`size-3.5 ${showGrid ? 'text-blue-400' : 'text-neutral-400'}`} />
-            <span>Grid</span>
-          </button>
-
-          <button
-            onClick={() => setSnapOn(!snapOn)}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold transition-all shrink-0 whitespace-nowrap ${snapOn
-              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-500/10'
-              : 'bg-white/5 text-neutral-400 hover:text-white border border-white/5'
-              }`}
-            title={snapOn ? 'Snap Magnético: Ativado' : 'Snap Magnético: Desativado'}
-          >
-            <Magnet className={`size-3.5 ${snapOn ? 'text-amber-400 animate-pulse' : 'text-neutral-400'}`} />
-            <span>Snap</span>
-            {snapOn && <span className="size-1.5 rounded-full bg-amber-400 shadow-sm" />}
-          </button>
-
-          <button
-            onClick={() => setAutoTransparency(!autoTransparency)}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${autoTransparency
-              ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-sm shadow-purple-500/10'
-              : 'bg-white/5 text-neutral-400 hover:text-white border border-white/5'
-              }`}
-            title={autoTransparency ? 'Transparência Automática de Paredes: Ativada' : 'Transparência Automática de Paredes: Desativada'}
-          >
-            {autoTransparency ? <Eye className="size-3.5 text-purple-400" /> : <EyeOff className="size-3.5 text-neutral-400" />}
-            <span>Paredes</span>
-          </button>
-
-          <button
-            onClick={() => setShowProductPins(!showProductPins)}
-            className={`h-8.5 px-3 rounded-lg flex items-center gap-1.5 text-xs font-medium transition-all shrink-0 whitespace-nowrap ${showProductPins
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-              : 'bg-white/5 text-on-surface-variant hover:text-white border border-white/5'
-              }`}
-            title={showProductPins ? 'Ocultar Tags 2D de Preço' : 'Exibir Tags 2D de Preço'}
-          >
-            <Tag className="size-3.5" />
-            <span>Tags</span>
-          </button>
-
-          <div className="w-px h-5 bg-white/10 mx-1" />
-
-          <button
-            onClick={handleClearAll}
-            className="h-8.5 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-all shrink-0 whitespace-nowrap"
-            title="Limpar todos os móveis e portas/janelas da cena"
-          >
-            <Trash2 className="size-3.5" /> Limpar
+            <ShoppingCart className="size-3.5" />
+            <span>
+              {cartCount > 0
+                ? `Carrinho (${cartCount}) • ${cartTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                : 'Carrinho'}
+            </span>
           </button>
         </div>
       </header>
 
-      {/* Main Studio Area (Catalog + 3D Viewport + Properties) */}
+      {/* Main Studio Area (Expanded 3D Viewport + Unified Context-Aware Right Sidebar) */}
       <div className="flex flex-1 overflow-hidden relative min-h-0 h-full">
-        {/* Left Sidebar (Catalog) with smooth width transition */}
-        <div
-          className={`h-full flex-shrink-0 transition-all duration-300 ease-in-out overflow-hidden z-20 ${showLeftSidebar && !isZenMode ? 'w-80 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-            }`}
-        >
-          <CatalogSidebar
-            onAdd={handleAdd}
-            onAddOpening={handleAddOpening}
-            onClose={() => setShowLeftSidebar(false)}
-          />
-        </div>
-
         {/* 3D Viewport Main Area */}
         <main className="relative flex-1 bg-[#0b0f19] overflow-hidden h-full min-h-0">
           <ThreeViewport
@@ -1150,42 +1176,107 @@ export default function StudioPage() {
               <PanelRight className="size-3.5" />
             </button>
           </div>
+          {/* Bottom-Center Floating Dock: Syncs with Unified Right Sidebar */}
+          {!isZenMode && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 p-1 rounded-lg bg-[#131b2e]/90 border border-[#424754] backdrop-blur-md shadow-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRightSidebar(true);
+                  setActiveRightPanel('catalog');
+                }}
+                className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                  activeRightPanel === 'catalog' && showRightSidebar
+                    ? 'bg-[#4d8eff] text-[#001c46]'
+                    : 'text-[#c2c6d6] hover:text-white'
+                }`}
+              >
+                Catálogo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRightSidebar(true);
+                  setActiveRightPanel('properties');
+                }}
+                className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+                  activeRightPanel === 'properties' && showRightSidebar
+                    ? 'bg-[#4d8eff] text-[#001c46]'
+                    : 'text-[#c2c6d6] hover:text-white'
+                }`}
+              >
+                {selectedObject || selectedOpening ? 'Seleção na Cena' : 'Ambiente & PBR'}
+              </button>
+            </div>
+          )}
         </main>
 
-        {/* Right Sidebar (Properties) with smooth width transition */}
+        {/* Unified Context-Aware Right Sidebar (Catálogo / Propriedades & Ambiente) */}
         <div
-          className={`h-full flex-shrink-0 transition-all duration-300 ease-in-out overflow-hidden z-20 ${showRightSidebar && !isZenMode ? 'w-80 opacity-100' : 'w-0 opacity-0 pointer-events-none'
-            }`}
+          className={`h-full flex-shrink-0 flex flex-col transition-all duration-300 ease-in-out overflow-hidden z-20 bg-[#131b2e] border-l border-[#424754] ${
+            showRightSidebar && !isZenMode ? 'w-80 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+          }`}
         >
-          <PropertiesSidebar
-            selected={selectedObject}
-            selectedOpening={selectedOpening}
-            room={room}
-            onUpdateRoom={(newRoom) => {
-              pushHistory();
-              setRoom(newRoom);
-            }}
-            onUpdate={handleUpdate}
-            onRemove={handleRemove}
-            onDuplicate={handleDuplicate}
-            onUpdateOpening={handleUpdateOpening}
-            onRemoveOpening={handleRemoveOpening}
-            onDuplicateOpening={handleDuplicateOpening}
-            onDeselectAll={handleDeselectAll}
-            onClose={() => setShowRightSidebar(false)}
-            showGrid={showGrid}
-            onToggleGrid={setShowGrid}
-            snapOn={snapOn}
-            onToggleSnap={setSnapOn}
-            autoTransparency={autoTransparency}
-            onToggleAutoTransparency={setAutoTransparency}
-            transformMode={transformMode}
-            onTransformModeChange={setTransformMode}
-            hoveredWallId={hoveredWallId}
-            onHoverWall={setHoveredWallId}
-            showWallTags={showWallTags}
-            onToggleWallTags={() => setShowWallTags((prev) => !prev)}
-          />
+          <div className="p-3 border-b border-[#424754] bg-[#131b2e] shrink-0 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-[#c2c6d6]">Painel ativo</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#adc6ff]/15 text-[#adc6ff] text-[10px] font-medium">
+                <Sparkles className="size-2.5" />
+                Auto-cena
+              </span>
+            </div>
+            <select
+              aria-label="Selecionar contexto do painel"
+              value={activeRightPanel}
+              onChange={(e) => setActiveRightPanel(e.target.value as 'catalog' | 'properties')}
+              className="w-full rounded-md bg-[#222a3d] text-[#dae2fd] border border-[#adc6ff]/60 px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer"
+            >
+              <option value="catalog" className="bg-[#131b2e]">Catálogo 3D Pro</option>
+              <option value="properties" className="bg-[#131b2e]">
+                {selectedObject || selectedOpening ? 'Seleção na Cena' : 'Ambiente & Paredes PBR'}
+              </option>
+            </select>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-hidden">
+            {activeRightPanel === 'catalog' ? (
+              <CatalogSidebar
+                onAdd={handleAdd}
+                onAddOpening={handleAddOpening}
+                onClose={() => setShowRightSidebar(false)}
+              />
+            ) : (
+              <PropertiesSidebar
+                selected={selectedObject}
+                selectedOpening={selectedOpening}
+                room={room}
+                onUpdateRoom={(newRoom) => {
+                  pushHistory();
+                  setRoom(newRoom);
+                }}
+                onUpdate={handleUpdate}
+                onRemove={handleRemove}
+                onDuplicate={handleDuplicate}
+                onUpdateOpening={handleUpdateOpening}
+                onRemoveOpening={handleRemoveOpening}
+                onDuplicateOpening={handleDuplicateOpening}
+                onDeselectAll={handleDeselectAll}
+                onClose={() => setShowRightSidebar(false)}
+                showGrid={showGrid}
+                onToggleGrid={setShowGrid}
+                snapOn={snapOn}
+                onToggleSnap={setSnapOn}
+                autoTransparency={autoTransparency}
+                onToggleAutoTransparency={setAutoTransparency}
+                transformMode={transformMode}
+                onTransformModeChange={setTransformMode}
+                hoveredWallId={hoveredWallId}
+                onHoverWall={setHoveredWallId}
+                showWallTags={showWallTags}
+                onToggleWallTags={() => setShowWallTags((prev) => !prev)}
+              />
+            )}
+          </div>
         </div>
       </div>
 
