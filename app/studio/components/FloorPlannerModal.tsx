@@ -315,7 +315,7 @@ export default function FloorPlannerModal({
   const [gridStep, setGridStep] = useState<number>(0.10); // 0.10m = 10cm
   const [wallHeight, setWallHeight] = useState<number>(currentRoom.height || 2.6);
   const [wallThickness] = useState<number>(0.15); // 15cm standard
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(true);
   const [is3DExpanded, setIs3DExpanded] = useState<boolean>(false);
   const [is2DExpanded, setIs2DExpanded] = useState<boolean>(false);
   const [showMeasurements, setShowMeasurements] = useState<boolean>(true);
@@ -610,6 +610,7 @@ export default function FloorPlannerModal({
   const [isPanning, setIsPanning] = useState<boolean>(false);
   const [panStart, setPanStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [draggingCornerId, setDraggingCornerId] = useState<string | null>(null);
+  const [draggingFloorVertex, setDraggingFloorVertex] = useState<{ roomId: string; vertexIndex: number } | null>(null);
   const [draggingWallId, setDraggingWallId] = useState<string | null>(null);
   const [dragAxisLock, setDragAxisLock] = useState<'none' | 'x' | 'y'>('none');
   const dragCornerStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -1376,6 +1377,20 @@ export default function FloorPlannerModal({
           ctx.strokeStyle = room.color || '#38bdf8';
           ctx.lineWidth = 2;
           ctx.stroke();
+
+          // Draw draggable vertex handles for editing floor points
+          room.corners.forEach((pt, vIdx) => {
+            const ptSc = worldToScreen(pt.x, pt.y, canvas);
+            const isDraggingThis =
+              draggingFloorVertex?.roomId === room.id && draggingFloorVertex.vertexIndex === vIdx;
+            ctx.beginPath();
+            ctx.arc(ptSc.x, ptSc.y, isDraggingThis ? 8 : 6, 0, Math.PI * 2);
+            ctx.fillStyle = isDraggingThis ? '#f59e0b' : '#0b1120';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#f59e0b';
+            ctx.stroke();
+          });
         }
 
         // Room Center Label
@@ -1634,8 +1649,9 @@ export default function FloorPlannerModal({
       ctx.fillText(`📐 Medida Atual: ${dist.toFixed(2)}m (Clique no ponto final)`, midSc.x, midSc.y - 12);
     }
 
-    // 6. Draw Corners (Vertices)
-    corners.forEach((corner) => {
+    // 6. Draw Corners (Vertices) — ocultos quando paredes estão escondidas ou ao editar pontos de um piso
+    if (layersConfig.walls.visible && !selectedRoomId) {
+      corners.forEach((corner) => {
       const sc = worldToScreen(corner.x, corner.y, canvas);
       const isSelected = selectedCornerId === corner.id;
       const isDrawingStart = drawingStartCornerId === corner.id;
@@ -1706,7 +1722,8 @@ export default function FloorPlannerModal({
         ctx.fillText(coordText, sc.x, boxY + boxH / 2);
         ctx.restore();
       }
-    });
+      });
+    }
 
     // 7. Axis Lock Visual Guides (Shift = X, Ctrl = Y)
     if ((draggingWallId || draggingCornerId) && dragAxisLock !== 'none') {
@@ -2620,6 +2637,25 @@ export default function FloorPlannerModal({
         }
       }
 
+      // 1.5 Check if clicking on a vertex handle of the currently selected floor
+      if (selectedRoomId && layersConfig.floors.visible && !layersConfig.floors.locked) {
+        const selectedFloor = manualFloors.find((r) => r.id === selectedRoomId);
+        if (selectedFloor) {
+          const hitThreshold = Math.max(0.28, 16 / zoom);
+          const vIdx = selectedFloor.corners.findIndex(
+            (pt) => Math.hypot(pt.x - world.x, pt.y - world.y) < hitThreshold
+          );
+          if (vIdx !== -1) {
+            setDraggingFloorVertex({ roomId: selectedFloor.id, vertexIndex: vIdx });
+            setSelectedCornerId(null);
+            setSelectedWallId(null);
+            setSelectedSpotId(null);
+            saveSnapshot();
+            return;
+          }
+        }
+      }
+
       // 2. Check corners (if walls not locked)
       if (!layersConfig.walls.locked && nearestCorner) {
         setSelectedCornerId(nearestCorner.id);
@@ -2759,6 +2795,47 @@ export default function FloorPlannerModal({
       return;
     }
 
+    // 0.5 Dragging Selected Floor Vertex
+    if (draggingFloorVertex) {
+      let targetX = world.x;
+      let targetY = world.y;
+
+      if (snapCorner) {
+        const snapped = getNearestCorner(sx, sy, canvas, 18);
+        if (snapped) {
+          targetX = snapped.x;
+          targetY = snapped.y;
+        }
+      }
+
+      setManualFloors((prev) =>
+        prev.map((r) => {
+          if (r.id !== draggingFloorVertex.roomId) return r;
+          const updatedCorners = r.corners.map((c, idx) =>
+            idx === draggingFloorVertex.vertexIndex ? { ...c, x: targetX, y: targetY } : c
+          );
+          let shoelace = 0;
+          let cx = 0;
+          let cy = 0;
+          for (let i = 0; i < updatedCorners.length; i++) {
+            const j = (i + 1) % updatedCorners.length;
+            shoelace += updatedCorners[i].x * updatedCorners[j].y;
+            shoelace -= updatedCorners[j].x * updatedCorners[i].y;
+            cx += updatedCorners[i].x;
+            cy += updatedCorners[i].y;
+          }
+          const area = Number((Math.abs(shoelace) / 2).toFixed(2));
+          const center = {
+            x: cx / updatedCorners.length,
+            y: cy / updatedCorners.length,
+          };
+          return { ...r, corners: updatedCorners, area, center };
+        })
+      );
+      setCurrentMouseWorld({ x: targetX, y: targetY });
+      return;
+    }
+
     // Detect Axis Lock (Shift = Lock X / dy=0, Ctrl = Lock Y / dx=0)
     const lockX = Boolean(e.shiftKey && !e.ctrlKey);
     const lockY = Boolean(e.ctrlKey && !e.shiftKey);
@@ -2852,6 +2929,7 @@ export default function FloorPlannerModal({
     }
     setDragAxisLock('none');
     setDraggingSpotId(null);
+    setDraggingFloorVertex(null);
     if (draggingWallId) {
       setDraggingWallId(null);
       dragWallStartRef.current = null;
@@ -3047,10 +3125,16 @@ export default function FloorPlannerModal({
   const totalArea = allRooms.reduce((acc, r) => acc + r.area, 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-200">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md animate-in fade-in duration-200 ${
+        isFullscreen ? 'p-0' : 'p-2 sm:p-4'
+      }`}
+    >
       <div
-        className={`flex flex-col bg-[#0b1120] border border-white/15 rounded-2xl shadow-2xl overflow-hidden transition-all duration-300 w-full ${
-          isFullscreen ? 'h-full max-w-full rounded-none' : 'h-[92vh] max-w-7xl'
+        className={`flex flex-col bg-[#0b1120] shadow-2xl overflow-hidden transition-all duration-300 w-full ${
+          isFullscreen
+            ? 'h-screen w-screen max-w-none rounded-none border-0'
+            : 'h-[92vh] max-w-7xl rounded-2xl border border-white/15'
         }`}
       >
         {/* Modal Header */}
@@ -3530,13 +3614,24 @@ export default function FloorPlannerModal({
                       ? 'Clique no ponto 1 ou pressione Enter para fechar o ambiente'
                       : 'Clique nos vértices da parede para delimitar o contorno do cômodo'
                     : activeTool === 'select'
-                    ? selectedCornerId
+                    ? selectedRoomId
+                      ? 'Editando pontos do piso: arraste as alças laranja para ajustar'
+                      : selectedCornerId
                       ? 'Vértice selecionado: ajuste as posições X e Y ou arraste (Shift = Travar X | Ctrl = Travar Y)'
                       : selectedWallId
                       ? 'Parede selecionada: arraste no 2D para mover (Shift = Travar X | Ctrl = Travar Y)'
                       : 'Clique e arraste qualquer canto ou parede (Shift = Travar X | Ctrl = Travar Y)'
                     : 'Clique em uma parede ou vértice para excluir'}
                 </p>
+                {selectedRoomId && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRoomId(null)}
+                    className="ml-2 px-2.5 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition-colors shrink-0"
+                  >
+                    Cancelar Edição (Esc)
+                  </button>
+                )}
               </div>
 
               {/* Photoshop-style Layers Panel (Controle de Camadas) */}
@@ -5120,24 +5215,37 @@ export default function FloorPlannerModal({
                   </div>
 
                   {/* Buttons */}
-                  <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                    <button
-                      onClick={() => {
-                        saveSnapshot();
-                        setManualFloors((prev) => prev.filter((f) => f.id !== editingRoom.id));
-                        if (selectedRoomId === editingRoom.id) setSelectedRoomId(null);
-                        setEditingRoom(null);
-                        triggerToast('Ambiente excluído');
-                      }}
-                      className="text-[11px] text-red-400 hover:underline flex items-center gap-1"
-                    >
-                      <Trash2 className="size-3" />
-                      <span>Excluir Este Ambiente</span>
-                    </button>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10 whitespace-nowrap">
                     <div className="flex items-center gap-2">
                       <button
+                        onClick={() => {
+                          saveSnapshot();
+                          setManualFloors((prev) => prev.filter((f) => f.id !== editingRoom.id));
+                          if (selectedRoomId === editingRoom.id) setSelectedRoomId(null);
+                          setEditingRoom(null);
+                          triggerToast('Ambiente excluído');
+                        }}
+                        className="text-[11px] text-red-400 hover:underline flex items-center gap-1"
+                      >
+                        <Trash2 className="size-3" />
+                        <span>Excluir</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedRoomId(editingRoom.id);
+                          setActiveTool('select');
+                          setEditingRoom(null);
+                          triggerToast('Arraste as alças laranja nos cantos para editar os pontos do piso');
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors"
+                      >
+                        Editar Pontos
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
                         onClick={() => setEditingRoom(null)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10"
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10"
                       >
                         Cancelar
                       </button>
@@ -5160,9 +5268,9 @@ export default function FloorPlannerModal({
                           setEditingRoom(null);
                           triggerToast(updatedName ? `Ambiente "${updatedName}" definido!` : 'Piso atualizado!');
                         }}
-                        className="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-md shadow-blue-600/20 active:scale-95"
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all shadow-md shadow-blue-600/20 active:scale-95"
                       >
-                        Salvar Ambiente
+                        Salvar
                       </button>
                     </div>
                   </div>
